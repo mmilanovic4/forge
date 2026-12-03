@@ -55,6 +55,7 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "5mb",
     },
+    agentUpgrade: "security",
   },
   async headers() {
     return [
