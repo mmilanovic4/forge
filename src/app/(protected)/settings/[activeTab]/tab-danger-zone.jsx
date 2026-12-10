@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
 import { emailEnabled } from "@/lib/auth-config";
-import { getSession } from "@/lib/session";
+import { requireSession } from "@/lib/session";
 
 import { DeleteAccountCard } from "./delete-account-card";
 
@@ -10,11 +10,11 @@ import { DeleteAccountCard } from "./delete-account-card";
 // this deployment and this account have. The server enforces the same — see
 // `deleteUser` and the /delete-user check in lib/auth.js.
 export async function DangerZone() {
-  const [session, accounts] = await Promise.all([
-    getSession(),
-    // Only the fallback below needs to know about a password.
-    emailEnabled ? [] : auth.api.listUserAccounts({ headers: await headers() }),
-  ]);
+  const session = await requireSession();
+  // Only the fallback below needs to know about a password.
+  const accounts = emailEnabled
+    ? []
+    : await auth.api.listUserAccounts({ headers: await headers() });
 
   const hasPassword = accounts.some(
     (account) => account.providerId === "credential",

@@ -253,9 +253,13 @@ function UsersTableSkeleton() {
   );
 }
 
-export const metadata = {
-  title: "Users",
-};
+// Metadata resolves apart from the page, so a static title would still name
+// the 404 a non-admin gets — telling them the route exists after all.
+export async function generateMetadata() {
+  await requireAdmin();
+
+  return { title: "Users" };
+}
 
 export default async function Users({ searchParams }) {
   // Before anything renders: the table's own check runs inside the Suspense
