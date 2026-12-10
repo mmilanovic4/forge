@@ -2,17 +2,17 @@ import { headers } from "next/headers";
 
 import { passwordLogin } from "@/lib/app-config";
 import { auth } from "@/lib/auth";
-import { getSession } from "@/lib/session";
+import { requireSession } from "@/lib/session";
 
 import { ChangePassword, SetPassword } from "./card-change-password";
 import { Passkeys } from "./card-passkeys";
 import { TwoFactor } from "./card-two-factor";
 
 export async function Security() {
+  const session = await requireSession();
   const hdrs = await headers();
 
-  const [session, passkeys, accounts] = await Promise.all([
-    getSession(),
+  const [passkeys, accounts] = await Promise.all([
     auth.api.listPasskeys({ headers: hdrs }),
     auth.api.listUserAccounts({ headers: hdrs }),
   ]);

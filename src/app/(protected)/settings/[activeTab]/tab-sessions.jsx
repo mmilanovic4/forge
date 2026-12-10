@@ -9,7 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { auth } from "@/lib/auth";
-import { getSession } from "@/lib/session";
+import { requireSession } from "@/lib/session";
 import { describeUserAgent } from "@/lib/user-agent";
 
 import {
@@ -29,14 +29,10 @@ const formatDate = (date) =>
 const knownIp = (ip) => (ip && !/^[0:.]+$/.test(ip) ? ip : null);
 
 export async function Sessions() {
-  const hdrs = await headers();
+  const activeSession = await requireSession();
+  const sessions = await auth.api.listSessions({ headers: await headers() });
 
-  const [activeSession, sessions] = await Promise.all([
-    getSession(),
-    auth.api.listSessions({ headers: hdrs }),
-  ]);
-
-  const currentId = activeSession?.session?.id;
+  const currentId = activeSession.session.id;
   const list = sessions ?? [];
   const hasOtherSessions = list.some((session) => session.id !== currentId);
 

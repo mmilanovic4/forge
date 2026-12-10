@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { auth } from "@/lib/auth";
 import { activeProviders, emailEnabled } from "@/lib/auth-config";
-import { getSession } from "@/lib/session";
+import { requireSession } from "@/lib/session";
 import { isAdmin, isNewAccount } from "@/lib/user";
 
 import { SecurityChecklist } from "./security-checklist";
@@ -24,10 +24,12 @@ export const metadata = {
 };
 
 export default async function Dashboard() {
+  // The layout's guard doesn't stop this page from rendering alongside it, so
+  // a signed-out visitor must be sent away here, before the calls below throw.
+  const session = await requireSession();
   const hdrs = await headers();
 
-  const [session, accounts, passkeys] = await Promise.all([
-    getSession(),
+  const [accounts, passkeys] = await Promise.all([
     auth.api.listUserAccounts({ headers: hdrs }),
     auth.api.listPasskeys({ headers: hdrs }),
   ]);
