@@ -38,6 +38,7 @@ Variants are switched by environment variables: `NEXT_PUBLIC_AUTH_METHOD=otp` or
 
 - `package-lock.json` is never committed (gitignored), not even to work around a broken release. Every fresh install (a new clone, a new machine, an app started from Forge) gets the latest versions the ranges in `package.json` allow.
 - The local `package-lock.json` keeps the local tree where it was, so a new release can break a fresh install before it breaks anything here. `npm outdated` lists the direct dependencies a fresh install would get newer versions of (the "Wanted" column).
+- `.github/workflows/compatibility.yml` runs a fresh install, Prisma generate, lint, Prettier check and build every Monday and on demand. It is the only CI. When it fails, a new release broke something: find it in the "List resolved versions" step and pin it.
 - When a new release breaks something, pin the last working version in `package.json` (`overrides` for a transitive dependency). The commit that pins it says why, and the pin goes once upstream is fixed.
 - Ask before adding a dependency or changing a declared version or range.
 
@@ -59,7 +60,7 @@ Forge is a boilerplate: a hole here gets copied into every app built from it.
 
 ## Before you say "done"
 
-- There is no test suite: `npm run lint` and `npm run build` must pass.
+- There is no test suite: `npm run lint`, `npx prettier --check src` and `npm run build` must pass.
 - Check the change in a browser, with every auth method and organizations setting it touches. Emails (OTP codes, magic links, invitations) land in Mailpit.
 - Say which flows you checked in the browser and which you could not.
 - Test accounts are listed in `.claude/test-users.local.md` (local only). Never print their passwords.
