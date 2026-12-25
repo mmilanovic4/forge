@@ -137,7 +137,9 @@ export function SetPassword() {
     }
 
     setLoading(true);
-    const { error } = await setPasswordAction(values.newPassword);
+    const { error } = await setPasswordAction(values.newPassword).catch(() => ({
+      error: "Something went wrong. Please try again.",
+    }));
 
     if (error) {
       toast.error(error);

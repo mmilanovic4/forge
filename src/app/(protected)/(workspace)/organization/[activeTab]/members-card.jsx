@@ -356,7 +356,7 @@ function InviteForm({ organizationId, currentRole, emailEnabled }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          className="flex-1"
+          className="sm:flex-1"
         />
         <NativeSelect
           aria-label="Role"

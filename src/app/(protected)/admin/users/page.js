@@ -189,12 +189,12 @@ async function UsersTable({ query, page, limit, search }) {
       </Table>
 
       {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-muted-foreground text-sm">
             {skip + 1}–{Math.min(skip + limit, total)} of {total} users
           </p>
           <Pagination className="w-auto">
-            <PaginationContent>
+            <PaginationContent className="flex-wrap justify-center">
               <PaginationItem>
                 <PaginationPrevious
                   href={buildUrl(query, safePage - 1, limit, search)}

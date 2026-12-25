@@ -32,7 +32,7 @@ Variants are switched by environment variables: `NEXT_PUBLIC_AUTH_METHOD=otp` or
 - Modules that must never reach the client start with `import "server-only"`.
 - Server code logs through `logger` from `src/lib/logger.js`, with errors under `err`. Production builds strip `console.log` and `console.debug`.
 - The Content-Security-Policy in `next.config.mjs` allows nothing from other origins. A new external script, image, font, stylesheet, fetch or frame needs a matching CSP change, so prefer serving it from the app.
-- Server Action bodies are capped at 5 MB (`serverActions.bodySizeLimit`).
+- Server Action bodies are capped at 5.1 MB, a 5 MB file and the form data around it (`serverActions.bodySizeLimit`).
 
 ## Dependencies
 

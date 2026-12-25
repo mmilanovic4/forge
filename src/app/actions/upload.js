@@ -1,9 +1,7 @@
 "use server";
 
-import { headers } from "next/headers";
-
-import { auth } from "@/lib/auth";
-import { publicMessage } from "@/lib/errors";
+import { db } from "@/lib/db";
+import { publicMessage, UserError } from "@/lib/errors";
 import { avatarPrefix, FILES_URL_PREFIX } from "@/lib/files";
 import { getSession } from "@/lib/session";
 import {
@@ -13,16 +11,39 @@ import {
   uploadFile,
 } from "@/lib/upload";
 
+// Points the user at another avatar and returns the one it replaces. The row
+// stays locked in between, so of any number of overlapping calls each gets the
+// value the previous one left: every replaced file is handed to exactly one of
+// them to delete, and never the current one. better-auth's updateUser doesn't
+// tell what it replaced, and the session only knows what was there before.
+const swapAvatar = (userId, sessionId, image) =>
+  db.$transaction(async (tx) => {
+    const [current] = await tx.$queryRaw`
+      SELECT image FROM "user" WHERE id = ${userId} FOR UPDATE`;
+    // Lock in user-then-session order, as in account deletion. A revocation
+    // during processing must be visible before we persist the new image.
+    const [session] = await tx.$queryRaw`
+      SELECT "expiresAt" FROM "session"
+      WHERE id = ${sessionId} AND "userId" = ${userId} FOR SHARE`;
+    if (!session || session.expiresAt <= new Date()) {
+      throw new UserError("Please sign in again to change your avatar.");
+    }
+    await tx.user.update({
+      where: { id: userId },
+      data: { image, updatedAt: new Date() },
+    });
+    return current.image;
+  });
+
 // Upload and swap in one step, so the avatar it replaces can be deleted — done
 // from the client, the old object was simply left behind in the bucket.
 export async function uploadAvatarAction(_, formData) {
-  const hdrs = await headers();
   const session = await getSession();
   if (!session?.user) {
     return { error: "You must be signed in to upload." };
   }
 
-  const { id: userId, image: previous } = session.user;
+  const userId = session.user.id;
 
   let url;
   try {
@@ -37,8 +58,9 @@ export async function uploadAvatarAction(_, formData) {
     return { error: publicMessage(err, "Upload failed.") };
   }
 
+  let previous;
   try {
-    await auth.api.updateUser({ body: { image: url }, headers: hdrs });
+    previous = await swapAvatar(userId, session.session.id, url);
   } catch (err) {
     // Nothing points at the new file, so don't keep it.
     await removeAvatarFile(userId, url);
@@ -50,22 +72,22 @@ export async function uploadAvatarAction(_, formData) {
 }
 
 // Takes no argument on purpose: the only avatar a user may remove is their
-// own current one, read from the session rather than trusted from the client.
+// own current one, read from the database rather than trusted from the client.
 export async function removeAvatarAction() {
-  const hdrs = await headers();
   const session = await getSession();
   if (!session?.user) {
     return { error: "You must be signed in to remove your avatar." };
   }
 
-  const { id: userId, image } = session.user;
+  const userId = session.user.id;
 
+  let previous;
   try {
-    await auth.api.updateUser({ body: { image: null }, headers: hdrs });
+    previous = await swapAvatar(userId, session.session.id, null);
   } catch (err) {
     return { error: publicMessage(err, "Could not remove avatar.") };
   }
 
-  await removeAvatarFile(userId, image);
+  await removeAvatarFile(userId, previous);
   return { ok: true };
 }

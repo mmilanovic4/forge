@@ -36,10 +36,13 @@ export async function defaultOrganizationId(userId) {
   return ids.includes(last) ? last : (ids[0] ?? null);
 }
 
+// better-auth stores several roles as a comma-separated string.
+const OWNER_ROLE = { contains: "owner" };
+
 // Organizations the user owns, with everyone else in them.
-const ownedOrganizations = (userId) =>
-  db.member.findMany({
-    where: { userId, role: "owner" },
+const ownedOrganizations = (userId, client) =>
+  client.member.findMany({
+    where: { userId, role: OWNER_ROLE },
     select: {
       organization: {
         select: {
@@ -58,16 +61,15 @@ const ownedOrganizations = (userId) =>
  * Refuses to delete a user who is the last owner of an organization that
  * still has other members — it would be left with nobody able to manage it.
  *
- * Must run before better-auth deletes anything: its deleteUser removes the
- * user's sessions and accounts (password included) before the user row, so a
- * check on the user row itself fires too late and strands a login-less user.
+ * On its own this is only an early answer: ownership can change right after.
+ * releaseOrganizations repeats it in the transaction that deletes the account.
  */
-export async function assertNoOrphanedOrganizations(userId) {
+export async function assertNoOrphanedOrganizations(userId, client = db) {
   if (!organizationsEnabled) return;
 
-  const blocking = (await ownedOrganizations(userId)).filter(
+  const blocking = (await ownedOrganizations(userId, client)).filter(
     ({ organization: { members } }) =>
-      members.length > 0 && !members.some((m) => m.role === "owner"),
+      members.length > 0 && !members.some((m) => m.role.includes("owner")),
   );
 
   if (blocking.length) {
@@ -78,20 +80,61 @@ export async function assertNoOrphanedOrganizations(userId) {
   }
 }
 
-// Organizations the user is alone in go with them.
-export async function deleteSoloOrganizations(userId) {
+/**
+ * Takes a user out of their organizations, in the transaction (`tx`) that
+ * deletes them: refuses as above, and deletes the organizations they are alone
+ * in.
+ *
+ * Joining, leaving and changing roles all need the organization row, so with
+ * those rows locked nobody's membership can change until `tx` ends. All of the
+ * user's organizations, not just the owned ones: they may have become an owner
+ * a moment ago.
+ */
+export async function releaseOrganizations(userId, tx) {
   if (!organizationsEnabled) return;
 
-  const solo = (await ownedOrganizations(userId))
+  await tx.$queryRaw`
+    SELECT id FROM organization
+    WHERE id IN (SELECT "organizationId" FROM member WHERE "userId" = ${userId})
+    ORDER BY id
+    FOR UPDATE`;
+
+  await assertNoOrphanedOrganizations(userId, tx);
+
+  const solo = (await ownedOrganizations(userId, tx))
     .filter(({ organization: { members } }) => members.length === 0)
     .map(({ organization }) => organization.id);
 
-  if (solo.length) {
-    // By id alone, even if someone accepted an invitation since the read: the
-    // cascade takes their membership along. Skipping the organization instead
-    // would leave it with a member and no owner once this user is gone. Their
-    // member insert and this delete lock the same organization row, so one of
-    // the two always sees the other.
-    await db.organization.deleteMany({ where: { id: { in: solo } } });
-  }
+  await tx.organization.deleteMany({ where: { id: { in: solo } } });
 }
+
+/**
+ * Runs `write`, which updates or deletes the member `where` points at, and
+ * undoes it if that took away the organization's last owner.
+ *
+ * better-auth checks this as well, but reads first and writes later, so two
+ * owners stepping down at once would both pass. Here the second one waits for
+ * the organization row and then sees what the first one did.
+ */
+export const changeMember = (where, write) =>
+  db.$transaction(async (tx) => {
+    const member = await tx.member.findUnique({ where });
+    if (!member) return write(tx);
+
+    const { organizationId } = member;
+    await tx.$queryRaw`
+      SELECT id FROM organization WHERE id = ${organizationId} FOR UPDATE`;
+
+    const countOwners = () =>
+      tx.member.count({ where: { organizationId, role: OWNER_ROLE } });
+
+    const before = await countOwners();
+    const result = await write(tx);
+
+    if (before > 0 && (await countOwners()) === 0) {
+      throw new APIError("BAD_REQUEST", {
+        message: "Make someone else an owner of this organization first.",
+      });
+    }
+    return result;
+  });

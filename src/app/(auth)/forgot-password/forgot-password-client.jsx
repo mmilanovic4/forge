@@ -88,6 +88,7 @@ export function ForgotPasswordClient() {
               value={values.email}
               onChange={handleChange}
               required
+              readOnly={loading}
             />
           </div>
           <Button

@@ -33,4 +33,21 @@ export const authClient = createAuthClient({
     passkeyClient(),
     ...conditionalClientPlugins,
   ],
+  fetchOptions: {
+    // A lost connection has to resolve with an `error` like any other failure:
+    // a rejection would leave the button waiting for it stuck. Reading the
+    // body here covers a connection that drops halfway through the response.
+    customFetchImpl: async (...args) => {
+      try {
+        const response = await fetch(...args);
+        await response.clone().text();
+        return response;
+      } catch {
+        return Response.json(
+          { message: "Something went wrong. Please try again." },
+          { status: 503 },
+        );
+      }
+    },
+  },
 });

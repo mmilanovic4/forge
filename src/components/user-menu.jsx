@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 import { LogOut, Settings, Users } from "lucide-react";
 
@@ -13,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useAction } from "@/hooks/use-action";
 import { authClient } from "@/lib/auth-client";
 import { getInitials, isAdmin } from "@/lib/user";
 
@@ -22,14 +22,12 @@ import { getInitials, isAdmin } from "@/lib/user";
 export function UserMenu({
   user: { name, firstName, lastName, email, image, role },
 }) {
-  const router = useRouter();
+  const { pending, run } = useAction();
 
   const initials = getInitials({ firstName, lastName, name });
 
-  async function handleSignOut() {
-    await authClient.signOut();
-    router.push("/login");
-  }
+  const handleSignOut = () =>
+    run("sign-out", () => authClient.signOut(), { redirectTo: "/login" });
 
   return (
     <DropdownMenu>
@@ -66,7 +64,11 @@ export function UserMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="cursor-pointer" onClick={handleSignOut}>
+        <DropdownMenuItem
+          className="cursor-pointer"
+          disabled={pending !== null}
+          onClick={handleSignOut}
+        >
           <LogOut className="mr-2 h-4 w-4" />
           Sign out
         </DropdownMenuItem>

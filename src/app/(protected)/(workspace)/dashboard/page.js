@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { organizationsEnabled } from "@/lib/app-config";
 import { auth } from "@/lib/auth";
 import { activeProviders, emailEnabled } from "@/lib/auth-config";
 import { requireSession } from "@/lib/session";
@@ -36,12 +37,14 @@ export default async function Dashboard() {
 
   const user = session.user;
 
+  // An account linked to a provider that has since been switched off stays
+  // stored, but can't be signed in with.
   const providerLabels = new Map(activeProviders.map((p) => [p.id, p.label]));
   const socialAccounts = accounts
-    .filter((account) => account.providerId !== "credential")
+    .filter((account) => providerLabels.has(account.providerId))
     .map((account) => ({
       id: account.providerId,
-      label: providerLabels.get(account.providerId) ?? account.providerId,
+      label: providerLabels.get(account.providerId),
     }));
   const hasPassword = accounts.some(
     (account) => account.providerId === "credential",
@@ -58,7 +61,7 @@ export default async function Dashboard() {
         </div>
       </div>
 
-      <StatCards />
+      {(organizationsEnabled || isAdmin(user)) && <StatCards />}
 
       {isAdmin(user) && (
         <Card>
