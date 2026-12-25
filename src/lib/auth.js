@@ -156,14 +156,21 @@ export const auth = betterAuth({
         // every way of creating a user passes through.
         //
         // A sign-up link carries only a `name`, in which the register page puts
-        // a line break between the first and the last one.
-        before: (user) => {
-          const [firstName, lastName] = user.name?.split("\n") ?? [];
-          const names = lastName && {
-            name: `${firstName} ${lastName}`,
-            firstName,
-            lastName,
-          };
+        // a line break between the first and the last one. Any other `name` is
+        // kept as it is, and so are names that came in fields of their own.
+        before: (user, context) => {
+          const parts =
+            context?.path === "/magic-link/verify" &&
+            !user.firstName &&
+            !user.lastName
+              ? user.name.split("\n").map((part) => part.trim())
+              : [];
+          const names = parts.length === 2 &&
+            parts.every(Boolean) && {
+              name: parts.join(" "),
+              firstName: parts[0],
+              lastName: parts[1],
+            };
           return { data: { ...user, ...names, image: null } };
         },
       },

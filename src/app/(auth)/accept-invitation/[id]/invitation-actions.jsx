@@ -1,7 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
 import { authClient } from "@/lib/auth-client";
@@ -40,16 +38,20 @@ export function InvitationActions({ invitationId }) {
 }
 
 export function SignOutButton({ redirectTo }) {
-  const router = useRouter();
+  const { pending, run } = useAction();
 
-  async function handleSignOut() {
-    const { error } = await authClient.signOut();
-    if (!error)
-      router.push(`/login?redirect=${encodeURIComponent(redirectTo)}`);
-  }
+  const handleSignOut = () =>
+    run("sign-out", () => authClient.signOut(), {
+      redirectTo: `/login?redirect=${encodeURIComponent(redirectTo)}`,
+    });
 
   return (
-    <Button variant="outline" className="w-full" onClick={handleSignOut}>
+    <Button
+      variant="outline"
+      className="w-full"
+      disabled={pending !== null}
+      onClick={handleSignOut}
+    >
       Sign out
     </Button>
   );

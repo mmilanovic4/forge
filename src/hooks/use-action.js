@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { toast } from "sonner";
 
@@ -23,10 +23,14 @@ const FALLBACK_ERROR = "Something went wrong. Please try again.";
 export function useAction() {
   const router = useRouter();
   const [pending, setPending] = useState(null);
+  // Set and cleared along with `pending`. A callback kept from an earlier
+  // render still sees the old `pending`, but always the current ref.
+  const inFlight = useRef(false);
 
   async function run(key, action, { success, redirectTo } = {}) {
     // A closing menu still takes clicks while it fades out.
-    if (pending) return { ok: false };
+    if (inFlight.current) return { ok: false };
+    inFlight.current = true;
     setPending(key);
 
     let result;
@@ -39,6 +43,7 @@ export function useAction() {
     }
 
     if (result.error) {
+      inFlight.current = false;
       setPending(null);
       toast.error(result.error.message ?? FALLBACK_ERROR);
       return { ok: false };
@@ -52,6 +57,7 @@ export function useAction() {
       // organization switcher in it — as rendered before the change.
       router.push(redirectTo);
     } else {
+      inFlight.current = false;
       setPending(null);
     }
     router.refresh();
