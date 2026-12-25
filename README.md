@@ -114,8 +114,10 @@ New users must register first. Signing in does not create an account or link pro
 Set `NEXT_PUBLIC_ORGANIZATIONS=true` to enable organizations (off by default).
 Users can create, join and switch between organizations. Dashboard statistics and member lists
 reflect the active organization. Invitations use SMTP or a shareable link.
+They show up in the app only for users with a verified email.
 
-Application and organization roles are independent. Every organization needs an owner.
+Application and organization roles are independent. Every organization needs an owner,
+and the app needs at least one admin.
 
 | Application roles | Organization roles |
 | --- | --- |
