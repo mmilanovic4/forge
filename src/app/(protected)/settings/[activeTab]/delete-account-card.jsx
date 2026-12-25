@@ -44,7 +44,9 @@ export function DeleteAccountCard({ confirmBy, email }) {
   const [linkSent, setLinkSent] = useState(false);
   const [password, setPassword] = useState("");
 
-  async function handleDelete() {
+  async function handleDelete(e) {
+    // Keeps the dialog open, so a wrong password can be corrected.
+    if (confirmBy === "password") e.preventDefault();
     setLoading(true);
 
     const { error } = await authClient.deleteUser({
@@ -129,7 +131,7 @@ export function DeleteAccountCard({ confirmBy, email }) {
               </AlertDialogCancel>
               <AlertDialogAction
                 variant="destructive"
-                disabled={confirmBy === "password" && !password}
+                disabled={loading || (confirmBy === "password" && !password)}
                 onClick={handleDelete}
               >
                 {confirmBy === "email"

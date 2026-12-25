@@ -34,7 +34,9 @@ export function FileUpload({
     formData.append("file", file);
 
     startTransition(async () => {
-      const res = await action(null, formData);
+      const res = await action(null, formData).catch(() => ({
+        error: "Something went wrong. Please try again.",
+      }));
       if (res?.error) {
         toast.error(res.error);
         return;
