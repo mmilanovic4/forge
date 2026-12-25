@@ -29,12 +29,12 @@ import {
   resetPasswordEmailTpl,
   verifyEmailTpl,
 } from "./email-templates";
-import { avatarPrefix, FILES_URL_PREFIX } from "./files";
 import { logger } from "./logger";
 import {
   assertNoOrphanedOrganizations,
+  changeMember,
   defaultOrganizationId,
-  deleteSoloOrganizations,
+  releaseOrganizations,
 } from "./organization/lifecycle";
 import { organizationPlugin } from "./organization/plugin";
 import { isAdmin } from "./user";
@@ -60,6 +60,90 @@ const trustedProxies = (process.env.TRUSTED_PROXIES ?? "")
 
 // Seconds. The email says "1 hour" — keep the two in step.
 const DELETE_ACCOUNT_LINK_TTL = 60 * 60;
+
+// Who (other than `exceptId`) can still administer the app: 2 when an admin has
+// a way to sign in, 1 when admins are left by role only, 0 when there are none.
+// Reads `role` the way isAdmin does.
+async function adminLevel(client, exceptId = "") {
+  // SMTP supplies OTP or magic links in passwordless modes. In password
+  // mode a reset can create a missing credential. Discord's placeholder
+  // addresses have no mailbox. Actual delivery and provider uptime vary.
+  const providers = activeProviders.map(({ id }) => id).join(",");
+  const [{ level }] = await client.$queryRaw`
+    SELECT COALESCE(MAX(CASE WHEN (
+          (${emailEnabled} AND u.email NOT LIKE '%@discord.placeholder')
+          OR EXISTS (SELECT 1 FROM passkey WHERE "userId" = u.id)
+          OR EXISTS (
+            SELECT 1 FROM account WHERE "userId" = u.id
+              AND (
+                (${passwordLogin} AND "providerId" = 'credential' AND password <> ''
+                  AND (${!emailEnabled} OR u."emailVerified"))
+                OR "providerId" = ANY (string_to_array(${providers}, ','))
+              )
+          )
+    ) THEN 2 ELSE 1 END), 0)::int AS level
+    FROM "user" u
+    WHERE 'admin' = ANY (string_to_array(role, ','))
+      AND (banned IS NOT TRUE OR "banExpires" < (clock_timestamp() AT TIME ZONE 'UTC'))
+      AND id <> ${exceptId}`;
+  return level;
+}
+
+const lastAdminError = () =>
+  new APIError("BAD_REQUEST", {
+    message: "Make someone else an admin first. The app needs at least one.",
+  });
+
+// Runs `write` in a transaction and undoes it if it took away the last admin.
+// One at a time, or two admins demoting each other would each still see the
+// other one.
+const keepAnAdmin = (write) =>
+  db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('forge:admins'))`;
+
+    const before = await adminLevel(tx);
+    const result = await write(tx);
+
+    if ((await adminLevel(tx)) < before) throw lastAdminError();
+    return result;
+  });
+
+// better-auth decides whether a member or an account may be changed, then
+// writes in a separate query. For the writes that can cost an organization its
+// last owner or the app its last admin, that leaves room for another request
+// in between, so they are checked again here, together with the write.
+const authDb = db.$extends({
+  query: {
+    member: {
+      update: ({ args }) =>
+        changeMember(args.where, (tx) => tx.member.update(args)),
+      delete: ({ args }) =>
+        changeMember(args.where, (tx) => tx.member.delete(args)),
+      // The first member of a new organization, whose account may be deleted
+      // before it is added. The organization would stay behind, empty.
+      async create({ args, query }) {
+        try {
+          return await query(args);
+        } catch (err) {
+          await db.organization.deleteMany({
+            where: { id: args.data.organizationId, members: { none: {} } },
+          });
+          throw err;
+        }
+      },
+    },
+    user: {
+      update: ({ args, query }) =>
+        args.data.role === undefined &&
+        args.data.email === undefined &&
+        args.data.emailVerified === undefined &&
+        !args.data.banned &&
+        args.data.banExpires === undefined
+          ? query(args)
+          : keepAnAdmin((tx) => tx.user.update(args)),
+    },
+  },
+});
 
 const conditionalPlugins = [];
 
@@ -100,7 +184,7 @@ if (organizationsEnabled) {
 }
 
 export const auth = betterAuth({
-  database: prismaAdapter(db, {
+  database: prismaAdapter(authDb, {
     provider: "postgresql",
   }),
   advanced: {
@@ -175,22 +259,35 @@ export const auth = betterAuth({
         },
       },
       delete: {
-        // Only cleanup here — the ownership check has to run earlier, see
-        // assertNoOrphanedOrganizations.
-        before: (user) => deleteSoloOrganizations(user.id),
-        // Covers self-deletion and the admin plugin's removeUser alike. The
-        // storage client is loaded only here, so everything else importing
-        // this file — proxy.js included — doesn't pull it in.
-        after: async (user) => {
+        // Covers self-deletion and the admin plugin's removeUser alike.
+        //
+        // Deletes the account here rather than leaving it to better-auth,
+        // which removes sessions and accounts (password included) one by one
+        // before the user: refusing at that point would strand someone who
+        // can't sign in. In one transaction it is all or nothing, and
+        // better-auth then finds nothing left to delete.
+        before: async (user) => {
+          const image = await keepAnAdmin(async (tx) => {
+            // Locked, so they can't join an organization or change their
+            // avatar in the meantime.
+            const [current] = await tx.$queryRaw`
+              SELECT image FROM "user" WHERE id = ${user.id} FOR UPDATE`;
+            await releaseOrganizations(user.id, tx);
+            await tx.user.deleteMany({ where: { id: user.id } });
+            return current?.image;
+          });
+
+          // The storage client is loaded only here, so everything else
+          // importing this file — proxy.js included — doesn't pull it in.
           const { removeAvatarFile } = await import("./upload");
-          await removeAvatarFile(user.id, user.image);
+          await removeAvatarFile(user.id, image);
         },
       },
       update: {
         // `name` is derived, never editable in the UI, so keep it in sync
-        // whenever firstName/lastName move. Every user write in the app goes
-        // through better-auth (profile form, admin plugin, OAuth), so this is
-        // the one place that sees them all.
+        // whenever firstName/lastName move. Every write of a name goes through
+        // better-auth (profile form, admin plugin, OAuth), so this is the one
+        // place that sees them all.
         before: (data, context) => {
           if (data.firstName === undefined && data.lastName === undefined)
             return;
@@ -300,19 +397,31 @@ export const auth = betterAuth({
   socialProviders,
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      // `image` is shown to other users and decides which stored avatar is
-      // theirs, so it may only point at one of the caller's own uploads — not
-      // at someone else's file, nor at an outside URL that would learn every
-      // viewer's IP.
-      if (ctx.path === "/update-user" && ctx.body?.image != null) {
-        const session = await getSessionFromCtx(ctx);
-        const own = `${FILES_URL_PREFIX}${avatarPrefix(session?.user.id)}/`;
-        if (
-          typeof ctx.body.image !== "string" ||
-          !ctx.body.image.startsWith(own)
-        ) {
-          throw new APIError("BAD_REQUEST", { message: "Invalid avatar." });
-        }
+      // Only the avatar actions swap the image and clean up the displaced file.
+      if (
+        (ctx.path === "/update-user" &&
+          Object.hasOwn(ctx.body ?? {}, "image")) ||
+        (ctx.path === "/admin/update-user" &&
+          Object.hasOwn(ctx.body?.data ?? {}, "image"))
+      ) {
+        throw new APIError("BAD_REQUEST", {
+          message: "Use the avatar upload or removal action.",
+        });
+      }
+
+      if (ctx.path === "/organization/delete") {
+        // Give only this endpoint a real adapter transaction. The other
+        // membership and account operations already own their transactions.
+        // Lock the parent before better-auth starts deleting children, in
+        // the same order as changeMember and releaseOrganizations.
+        const transaction = (run) =>
+          db.$transaction(async (tx) => {
+            await tx.$queryRaw`
+              SELECT id FROM organization WHERE id = ${ctx.body.organizationId} FOR UPDATE`;
+            const adapter = prismaAdapter(tx, { provider: "postgresql" });
+            return run(adapter(ctx.context.options));
+          });
+        return { context: { context: { adapter: { transaction } } } };
       }
 
       if (ctx.path === "/delete-user") {
@@ -322,6 +431,12 @@ export const auth = betterAuth({
           // The endpoint runs this too, but only once the emailed link is
           // opened — say so now rather than after sending it.
           await assertNoOrphanedOrganizations(session.user.id);
+          if (
+            isAdmin(session.user) &&
+            (await adminLevel(db, session.user.id)) < 2
+          ) {
+            throw lastAdminError();
+          }
 
           // No email to confirm through, so the password stands in for it.
           // Accounts without one (social, passkey) fall back to better-auth's
@@ -341,11 +456,10 @@ export const auth = betterAuth({
         }
       }
 
-      // The admin plugin's removeUser has no beforeDelete of its own, and it
-      // clears the target's sessions before deleting them — so the ownership
-      // check runs here, ahead of the endpoint. Only for admins: anyone else
-      // is rejected by the endpoint, and must not learn which organizations
-      // the target owns from this error.
+      // The admin plugin's removeUser has no beforeDelete of its own, so the
+      // early ownership check runs here. Only for admins: anyone else is
+      // rejected by the endpoint, and must not learn which organizations the
+      // target owns from this error.
       if (
         organizationsEnabled &&
         ctx.path === "/admin/remove-user" &&

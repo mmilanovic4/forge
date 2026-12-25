@@ -119,8 +119,13 @@ export function TwoFactor({ initialEnabled, hasPassword }) {
     router.refresh();
   }
 
-  const copyAllCodes = useCallback(() => {
-    navigator.clipboard.writeText(backupCodes.join("\n"));
+  const copyAllCodes = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(backupCodes.join("\n"));
+    } catch {
+      toast.error("Couldn't copy. Select the codes and copy them manually.");
+      return;
+    }
     toast.success("Backup codes copied.");
   }, [backupCodes]);
 

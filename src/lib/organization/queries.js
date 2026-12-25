@@ -41,6 +41,10 @@ export const getActiveOrganization = cache(async () => {
     if (!organizationId) return null;
 
     member = await findMember(organizationId);
+    // Removed from this one too since the lookup above. Onboarding looks again
+    // and sends anyone who still belongs somewhere back to the dashboard.
+    if (!member) return null;
+
     await db.session.update({
       where: { id: session.session.id },
       data: { activeOrganizationId: organizationId },
@@ -84,8 +88,14 @@ const pending = () => ({ status: "pending", expiresAt: { gt: new Date() } });
 
 // Pending, unexpired invitations addressed to the caller. better-auth stores
 // emails lowercased.
+//
+// Only for a verified address: an id is all it takes to accept, and without
+// SMTP anyone can register with an address that isn't theirs. They need the
+// link the inviter shares instead.
 export const listPendingInvitations = cache(async () => {
   const session = await requireSession();
+
+  if (!session.user.emailVerified) return [];
 
   return db.invitation.findMany({
     where: { email: session.user.email.toLowerCase(), ...pending() },

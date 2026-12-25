@@ -175,6 +175,7 @@ export function RegisterClient({ email, providers, redirectTo }) {
               value={values.firstName}
               onChange={handleChange}
               required
+              readOnly={loading}
             />
           </div>
           <div className="space-y-2">
@@ -187,6 +188,7 @@ export function RegisterClient({ email, providers, redirectTo }) {
               value={values.lastName}
               onChange={handleChange}
               required
+              readOnly={loading}
             />
           </div>
           <div className="space-y-2">
@@ -200,6 +202,7 @@ export function RegisterClient({ email, providers, redirectTo }) {
               value={values.email}
               onChange={handleChange}
               required
+              readOnly={loading}
               disabled={otpSent}
             />
           </div>

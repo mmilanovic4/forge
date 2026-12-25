@@ -93,17 +93,25 @@ export function ProfileForm({ user, s3Enabled }) {
               <Label>User ID</Label>
               <div className="relative">
                 <Input
+                  aria-label="User ID"
                   value={values.id}
-                  disabled
-                  className="pr-20 [font-variant-ligatures:none]"
+                  readOnly
+                  className="bg-input/50 dark:bg-input/80 pr-20 opacity-50 [font-variant-ligatures:none]"
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   className="absolute inset-y-0 right-1 my-auto h-7"
-                  onClick={() => {
-                    navigator.clipboard.writeText(values.id);
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(values.id);
+                    } catch {
+                      toast.error(
+                        "Couldn't copy. Select the ID and copy it manually.",
+                      );
+                      return;
+                    }
                     toast.success("User ID copied to clipboard");
                   }}
                 >

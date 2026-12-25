@@ -192,6 +192,7 @@ export function LoginClient({ email, emailEnabled, providers, redirectTo }) {
               value={values.email}
               onChange={handleChange}
               required
+              readOnly={loading}
               disabled={authMethod === "otp" && otpSent}
             />
           </div>

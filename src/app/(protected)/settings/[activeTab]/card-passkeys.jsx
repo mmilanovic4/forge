@@ -28,12 +28,14 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAction } from "@/hooks/use-action";
 import { useForm } from "@/hooks/use-form";
 import { authClient } from "@/lib/auth-client";
 
 export function Passkeys({ passkeys }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
+  const { pending, run } = useAction();
   const { values, handleChange, setValues } = useForm({ name: "" });
 
   async function handleAdd() {
@@ -57,19 +59,12 @@ export function Passkeys({ passkeys }) {
     router.refresh();
   }
 
-  async function handleRemove(passkey) {
-    const { error } = await authClient.passkey.deletePasskey({
-      id: passkey.id,
-    });
-
-    if (error) {
-      toast.error(error.message ?? "Something went wrong. Please try again.");
-      return;
-    }
-
-    toast.success("Passkey removed.");
-    router.refresh();
-  }
+  const handleRemove = (passkey) =>
+    run(
+      passkey.id,
+      () => authClient.passkey.deletePasskey({ id: passkey.id }),
+      { success: "Passkey removed." },
+    );
 
   return (
     <Card className="col-span-2 md:col-span-1">
@@ -114,6 +109,7 @@ export function Passkeys({ passkeys }) {
                     variant="ghost"
                     size="sm"
                     className="text-destructive hover:text-destructive shrink-0"
+                    disabled={pending !== null}
                   >
                     Remove
                   </Button>

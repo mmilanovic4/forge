@@ -37,12 +37,14 @@ export default async function Dashboard() {
 
   const user = session.user;
 
+  // An account linked to a provider that has since been switched off stays
+  // stored, but can't be signed in with.
   const providerLabels = new Map(activeProviders.map((p) => [p.id, p.label]));
   const socialAccounts = accounts
-    .filter((account) => account.providerId !== "credential")
+    .filter((account) => providerLabels.has(account.providerId))
     .map((account) => ({
       id: account.providerId,
-      label: providerLabels.get(account.providerId) ?? account.providerId,
+      label: providerLabels.get(account.providerId),
     }));
   const hasPassword = accounts.some(
     (account) => account.providerId === "credential",
