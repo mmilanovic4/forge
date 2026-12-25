@@ -52,8 +52,9 @@ const nextConfig = {
   generateEtags: false,
   experimental: {
     // Default Server Action body limit is 1MB — too small for image uploads.
+    // A bit over the 5 MB a file may have, for the form data around it.
     serverActions: {
-      bodySizeLimit: "5mb",
+      bodySizeLimit: "5.1mb",
     },
     agentUpgrade: "security",
   },

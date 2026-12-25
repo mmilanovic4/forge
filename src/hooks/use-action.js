@@ -25,6 +25,8 @@ export function useAction() {
   const [pending, setPending] = useState(null);
 
   async function run(key, action, { success, redirectTo } = {}) {
+    // A closing menu still takes clicks while it fades out.
+    if (pending) return { ok: false };
     setPending(key);
 
     let result;

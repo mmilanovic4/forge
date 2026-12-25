@@ -43,8 +43,9 @@ export function SignOutButton({ redirectTo }) {
   const router = useRouter();
 
   async function handleSignOut() {
-    await authClient.signOut();
-    router.push(`/login?redirect=${encodeURIComponent(redirectTo)}`);
+    const { error } = await authClient.signOut();
+    if (!error)
+      router.push(`/login?redirect=${encodeURIComponent(redirectTo)}`);
   }
 
   return (

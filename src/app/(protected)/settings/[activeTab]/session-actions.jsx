@@ -17,7 +17,9 @@ export function RevokeSessionButton({ sessionId }) {
   async function handleRevoke() {
     setLoading(true);
 
-    const { error } = await revokeSessionAction(sessionId);
+    const { error } = await revokeSessionAction(sessionId).catch(() => ({
+      error: "Something went wrong. Please try again.",
+    }));
 
     if (error) {
       toast.error(error);

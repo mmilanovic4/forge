@@ -34,6 +34,7 @@ export function ProfileForm({ user, s3Enabled }) {
     createdAt: user.createdAt ?? null,
   });
   const [loading, setLoading] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   // uploadAvatarAction has already saved it, and removed the old one.
   function handleAvatarUploaded({ url }) {
@@ -43,7 +44,11 @@ export function ProfileForm({ user, s3Enabled }) {
   }
 
   async function handleRemoveAvatar() {
-    const { error } = await removeAvatarAction();
+    setRemoving(true);
+    const { error } = await removeAvatarAction().catch(() => ({
+      error: "Something went wrong. Please try again.",
+    }));
+    setRemoving(false);
     if (error) {
       toast.error(error);
       return;
@@ -87,7 +92,11 @@ export function ProfileForm({ user, s3Enabled }) {
             <div className="space-y-2">
               <Label>User ID</Label>
               <div className="relative">
-                <Input value={values.id} disabled className="pr-20" />
+                <Input
+                  value={values.id}
+                  disabled
+                  className="pr-20 [font-variant-ligatures:none]"
+                />
                 <Button
                   type="button"
                   variant="ghost"
@@ -190,6 +199,7 @@ export function ProfileForm({ user, s3Enabled }) {
                   variant="link"
                   size="sm"
                   className="text-muted-foreground hover:text-destructive h-auto p-0"
+                  disabled={removing}
                   onClick={handleRemoveAvatar}
                 >
                   Remove avatar

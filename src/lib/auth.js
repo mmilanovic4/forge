@@ -154,7 +154,18 @@ export const auth = betterAuth({
         // /update-user check below), and a new account has none. Sign-up
         // accepts an `image` all the same, so drop it here — the one place
         // every way of creating a user passes through.
-        before: (user) => ({ data: { ...user, image: null } }),
+        //
+        // A sign-up link carries only a `name`, in which the register page puts
+        // a line break between the first and the last one.
+        before: (user) => {
+          const [firstName, lastName] = user.name?.split("\n") ?? [];
+          const names = lastName && {
+            name: `${firstName} ${lastName}`,
+            firstName,
+            lastName,
+          };
+          return { data: { ...user, ...names, image: null } };
+        },
       },
       delete: {
         // Only cleanup here — the ownership check has to run earlier, see

@@ -2,7 +2,7 @@ import "server-only";
 
 import { organizationsEnabled } from "./app-config";
 import { db } from "./db";
-import { requireAdmin, requireSession } from "./session";
+import { requireAdmin } from "./session";
 
 // Every account in the app, for the admin's user management. The rows carry
 // each account's email, role and ban status, so admins only — what members may
@@ -51,10 +51,10 @@ export async function listUsers({ search, limit, offset }) {
   };
 }
 
-// App-wide numbers for the dashboard of a single-tenant app. With
+// App-wide numbers for the dashboard of a single-tenant app, admins only. With
 // organizations on, the dashboard shows getOrganizationStats instead.
 export async function getUserStats() {
-  await requireSession();
+  await requireAdmin();
 
   const now = new Date();
   const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);

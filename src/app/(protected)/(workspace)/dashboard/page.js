@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { organizationsEnabled } from "@/lib/app-config";
 import { auth } from "@/lib/auth";
 import { activeProviders, emailEnabled } from "@/lib/auth-config";
 import { requireSession } from "@/lib/session";
@@ -58,7 +59,7 @@ export default async function Dashboard() {
         </div>
       </div>
 
-      <StatCards />
+      {(organizationsEnabled || isAdmin(user)) && <StatCards />}
 
       {isAdmin(user) && (
         <Card>

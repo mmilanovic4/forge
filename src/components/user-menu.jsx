@@ -27,8 +27,8 @@ export function UserMenu({
   const initials = getInitials({ firstName, lastName, name });
 
   async function handleSignOut() {
-    await authClient.signOut();
-    router.push("/login");
+    const { error } = await authClient.signOut();
+    if (!error) router.push("/login");
   }
 
   return (

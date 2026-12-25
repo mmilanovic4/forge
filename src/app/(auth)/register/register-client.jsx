@@ -53,7 +53,8 @@ export function RegisterClient({ email, providers, redirectTo }) {
   const sendLink = () =>
     authClient.signIn.magicLink({
       email: values.email,
-      name,
+      // The link keeps nothing but this; lib/auth.js splits it again.
+      name: `${firstName}\n${lastName}`,
       callbackURL: redirectTo,
       errorCallbackURL: "/auth-error",
     });

@@ -97,7 +97,9 @@ export function TwoFactor({ initialEnabled, hasPassword }) {
     setStatus("backup_codes");
   }
 
-  async function handleDisable() {
+  async function handleDisable(e) {
+    // Keeps the dialog open; it goes away with this card's "enabled" state.
+    e.preventDefault();
     setDisableLoading(true);
 
     const { error } = await authClient.twoFactor.disable({
