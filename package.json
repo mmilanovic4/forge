@@ -1,6 +1,7 @@
 {
   "name": "forge",
   "version": "0.1.0",
+  "description": "Minimal Next.js boilerplate with authentication, passkeys, organizations and file storage.",
   "type": "module",
   "scripts": {
     "dev": "next dev",
