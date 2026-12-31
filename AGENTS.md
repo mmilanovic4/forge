@@ -36,9 +36,9 @@ Variants are switched by environment variables: `NEXT_PUBLIC_AUTH_METHOD=otp` or
 
 ## Dependencies
 
-- `package-lock.json` is never committed (gitignored), not even to work around a broken release. Every fresh install (a new clone, a new machine, an app started from Forge) gets the latest versions the ranges in `package.json` allow.
-- The local `package-lock.json` keeps the local tree where it was, so a new release can break a fresh install before it breaks anything here. `npm outdated` lists the direct dependencies a fresh install would get newer versions of (the "Wanted" column).
-- `.github/workflows/compatibility.yml` runs a fresh install, Prisma generate, lint, Prettier check and build every Monday and on demand. It is the only CI. When it fails, a new release broke something: find it in the "List resolved versions" step and pin it.
+- `package-lock.json` is committed. A clone, CI and an app started from Forge install the versions it records. Commit it together with every `package.json` change.
+- `npm outdated` lists the direct dependencies with newer versions. Updating one means raising its range in `package.json` and the lockfile together.
+- `.github/workflows/compatibility.yml` installs from the lockfile, then runs Prisma generate, lint, Prettier check and build every Monday and on demand. It is the only CI.
 - When a new release breaks something, pin the last working version in `package.json` (`overrides` for a transitive dependency). The commit that pins it says why, and the pin goes once upstream is fixed.
 - Ask before adding a dependency or changing a declared version or range.
 
